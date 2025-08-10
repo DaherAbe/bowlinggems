@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>BowlingGems v4.2.3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    :root { --bg:#fff; --text:#111; --accent:#ffd100; --border:#000; }
+    html, body { background:var(--bg); color:var(--text); }
+    main.container { max-width: 1100px; }
+    header.appbar { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 0; border-bottom:1px solid var(--border); }
+    header.appbar img.logo { height: 72px; width:auto; }
+    .tabs button { margin-left:.25rem }
+    .btn-accent { background:var(--accent); color:#111; border-color:var(--accent); }
+    table { background:#fff; border:1px solid var(--border); border-collapse: collapse; }
+    table thead { background:#fff; }
+    table th, table td { border-bottom:1px solid var(--border); padding:.6rem .8rem; vertical-align: middle; }
+    input, select, textarea { border:1px solid var(--border); }
+    dialog[open]{ max-width: 1000px; }
+    .grid { display:grid; grid-template-columns: repeat(3,minmax(220px,1fr)); gap:.75rem; }
+    .login-card { max-width: 380px; margin: 10vh auto 0 auto; padding: 1.25rem; border:1px solid var(--border); border-radius:.75rem; background:#fff; }
+    /* Login labels + inputs */
+    .login-card label { display:block; margin-bottom:.75rem; color:#000; font-weight: bold; }
+    .login-card input[type="text"],
+    .login-card input[type="password"],
+    .login-card input[type="email"] {
+      width:100%; height:44px; background:#f7f7f7; border:1px solid #ddd; color:#111;
+      border-radius:9999px; padding:0 .9rem; box-shadow:none;
+    }
+    .login-card input::placeholder { color:#8e8e8e; }
+    .login-card input:focus {
+      outline:none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,209,0,0.25); background:#fff;
+    }
+    .login-card button { display:flex; align-items:center; justify-content:center; line-height:1; }
+    /* Icon action buttons */
+    .row-actions { display:flex; gap:.5rem; align-items:center; justify-content:flex-end; white-space:nowrap; }
+    button.icon {
+      width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center;
+      padding:0; border:1px solid #d0d0d0; border-radius:6px; background:#fff; cursor:pointer;
+      line-height:0;
+    }
+    /* Colors for icons */
+    button.icon.view { color:#333; }
+    button.icon.view:hover { background: rgba(0,0,0,0.04); }
+    button.icon.edit { color:#15803d; border-color:#b6e0c0; }
+    button.icon.edit:hover { background: rgba(21,128,61,0.08); }
+    button.icon.delete { color:#b91c1c; border-color:#f3bcbc; }
+    button.icon.delete:hover { background: rgba(185,28,28,0.08); }
+    /* Remove any stray bottom line near icons by ensuring no extra margins */
+    .row-actions svg { display:block; } /* avoids inline descender whitespace */
+    table tr:last-child td {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div id="app">
+
+      <header class="appbar" v-if="loggedIn">
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <img src="./assets/bg_logo.png" alt="BowlingGems" class="logo">
+        </div>
+        <div class="tabs" style="display:flex;align-items:center;gap:.5rem">
+          <button :class="{secondary: tab!=='balls'}" @click="tab='balls'">Balls</button>
+          <button :class="{secondary: tab!=='accessories'}" @click="tab='accessories'">Accessories</button>
+          <input v-model="searchTerm" @input="debouncedFetch" placeholder="Search by brand or name" style="max-width:260px">
+          <button class="btn-accent" @click="seed">Seed</button>
+        </div>
+      </header>
+
+      <article v-if="!loggedIn" class="login-card">
+        <img src="./assets/bg_logo.png" alt="BowlingGems" class="logo" style="height:64px;display:block;margin:0 auto .75rem auto">
+        <label>Username
+          <input v-model="username" placeholder="admin" @keyup.enter="login" type="text">
+        </label>
+        <label>Password
+          <input v-model="password" type="password" placeholder="gems123" @keyup.enter="login">
+        </label>
+        <button class="btn-accent" style="width:100%; border-radius:9999px; height:44px" @click="login">Login</button>
+      </article>
+
+      <section v-else>
+        <section v-show="tab==='balls'">
+          <button class="btn-accent" @click="openBallCreate">+ Add Ball</button>
+          <table role="grid">
+            <thead>
+              <tr>
+                <th>Brand</th><th>Name</th><th>Serial</th><th>Weight</th><th>Top Wt</th><th>Pin</th><th>Inv</th><th>Owner</th><th>Cost</th><th>Pos</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="b in balls" :key="b.id">
+                <td>{{ b.brand || '-' }}</td>
+                <td><a :href="'./ball.html?id='+b.id">{{ b.name }}</a></td>
+                <td>{{ b.serial_number || '-' }}</td>
+                <td>{{ b.weight || '-' }}</td>
+                <td>{{ b.top_weight || '-' }}</td>
+                <td>{{ b.pin_distance || '-' }}</td>
+                <td>{{ b.inventory_count }}</td>
+                <td>{{ b.owner || 'BG' }}</td>
+                <td>{{ b.cost ?? '-' }}</td>
+                <td>{{ b.position || '-' }}</td>
+                <td class="row-actions">
+                  <!-- view (eye) -->
+                  <button class="icon view" @click="location.href = './ball.html?id='+b.id" title="View">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M1.5 12S5.5 5.5 12 5.5 22.5 12 22.5 12 18.5 18.5 12 18.5 1.5 12 1.5 12Z" fill="none" stroke="currentColor"/>
+                      <circle cx="12" cy="12" r="3.25" fill="none" stroke="currentColor"/>
+                    </svg>
+                  </button>
+                  <!-- edit (pencil) -->
+                  <button class="icon edit" @click="openBallEdit(b)" title="Edit">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Z" fill="none" stroke="currentColor"/>
+                      <path d="M14.06 6.19l3.75 3.75L20.5 7.25l-3.75-3.75-2.69 2.69Z" fill="none" stroke="currentColor"/>
+                    </svg>
+                  </button>
+                  <!-- delete (red X) -->
+                  <button class="icon delete" @click="deleteBall(b)" title="Delete">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="!balls.length"><td colspan="11">No results.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section v-show="tab==='accessories'">
+          <button class="btn-accent" @click="openAccCreate">+ Add Accessory</button>
+          <table role="grid">
+            <thead>
+              <tr><th>Brand</th><th>Name</th><th>Owner</th><th>Qty</th><th>Cost</th><th>Pos</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="a in accessories" :key="a.id">
+                <td>{{ a.brand || '-' }}</td>
+                <td>{{ a.name }}</td>
+                <td>{{ a.owner || 'BG' }}</td>
+                <td>{{ a.quantity }}</td>
+                <td>{{ a.cost ?? '-' }}</td>
+                <td>{{ a.position || '-' }}</td>
+                <td class="row-actions">
+                  <button class="icon edit" @click="openAccEdit(a)" title="Edit">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Z" fill="none" stroke="currentColor"/>
+                      <path d="M14.06 6.19l3.75 3.75L20.5 7.25l-3.75-3.75-2.69 2.69Z" fill="none" stroke="currentColor"/>
+                    </svg>
+                  </button>
+                  <button class="icon delete" @click="deleteAccessory(a)" title="Delete">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="!accessories.length"><td colspan="7">No results.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- BALL modal (wider, white) -->
+        <dialog :open="ballModalOpen">
+          <article style="background:#fff">
+            <header><h3>{{ ballEditing ? 'Edit Ball' : 'Add Ball' }}</h3></header>
+            <div class="grid">
+              <label>Brand <input v-model="ballForm.brand" placeholder="Storm"></label>
+              <label>Name <input v-model="ballForm.name" required placeholder="Hy-Road"></label>
+              <label>Serial # <input v-model="ballForm.serial_number" placeholder=""></label>
+              <label>Weight <input v-model="ballForm.weight" placeholder='15.3 lb or 15 lbs 3 oz'></label>
+              <label>Top Weight <input v-model="ballForm.top_weight" placeholder="2.5 oz"></label>
+              <label>Pin Distance <input v-model="ballForm.pin_distance" placeholder='3.5" or 3-4"'></label>
+              <label>Inventory (0/1) <input v-model.number="ballForm.inventory_count" type="number" min="0" max="1"></label>
+              <label>Owner <input v-model="ballForm.owner" placeholder="BG"></label>
+              <label>Cost <input v-model="ballForm.cost" type="number" step="0.01"></label>
+              <label>Position <input v-model="ballForm.position" placeholder="A1"></label>
+            </div>
+            <label>Notes <input v-model="ballForm.notes"></label>
+            <footer>
+              <button class="btn-accent" @click="saveBall">Save</button>
+              <button class="secondary" @click="ballModalOpen=false">Cancel</button>
+            </footer>
+          </article>
+        </dialog>
+
+        <!-- ACCESSORY modal (white) -->
+        <dialog :open="accModalOpen">
+          <article style="background:#fff">
+            <header><h3>{{ accEditing ? 'Edit Accessory' : 'Add Accessory' }}</h3></header>
+            <div class="grid">
+              <label>Brand <input v-model="accForm.brand" placeholder="Storm"></label>
+              <label>Name <input v-model="accForm.name" required placeholder="Three-Ball Tote"></label>
+              <label>Owner <input v-model="accForm.owner" placeholder="BG"></label>
+              <label>Quantity <input v-model.number="accForm.quantity" type="number" min="0"></label>
+              <label>Cost <input v-model="accForm.cost" type="number" step="0.01"></label>
+              <label>Position <input v-model="accForm.position" placeholder="B1"></label>
+            </div>
+            <footer>
+              <button class="btn-accent" @click="saveAccessory">Save</button>
+              <button class="secondary" @click="accModalOpen=false">Cancel</button>
+            </footer>
+          </article>
+        </dialog>
+
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const { createApp } = Vue
+    function debounce(fn, d){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), d) } }
+
+    createApp({
+      data(){ return {
+        api: 'http://localhost:5000',
+        loggedIn:false, username:'', password:'',
+        tab:'balls', searchTerm:'',
+        balls:[], accessories:[],
+        ballModalOpen:false, ballEditing:false,
+        ballForm:{ id:null, brand:'', name:'', serial_number:'', weight:'', top_weight:'', pin_distance:'', inventory_count:1, owner:'BG', cost:'', position:'', notes:'' },
+        accModalOpen:false, accEditing:false,
+        accForm:{ id:null, brand:'', name:'', owner:'BG', quantity:0, cost:'', position:'' }
+      }},
+      methods:{
+        login(){
+          axios.post(`${this.api}/api/login`, {username:this.username, password:this.password})
+            .then(()=>{ this.loggedIn=true; this.fetchAll() })
+            .catch(()=>alert('Login failed'))
+        },
+        fetchAll(){ this.fetchBalls(); this.fetchAccessories() },
+        fetchBalls(){
+          axios.get(`${this.api}/api/balls`, { params: { search: this.searchTerm }})
+            .then(r=> this.balls = r.data.items || [])
+        },
+        fetchAccessories(){
+          axios.get(`${this.api}/api/accessories`, { params: { search: this.searchTerm }})
+            .then(r=> this.accessories = r.data.items || [])
+        },
+        debouncedFetch: debounce(function(){
+          if(this.tab==='balls') this.fetchBalls(); else this.fetchAccessories();
+        }, 250),
+        openBallCreate(){ this.ballEditing=false; this.ballForm={ id:null, brand:'', name:'', serial_number:'', weight:'', top_weight:'', pin_distance:'', inventory_count:1, owner:'BG', cost:'', position:'', notes:'' }; this.ballModalOpen=true },
+        openBallEdit(b){ this.ballEditing=true; this.ballForm={ ...b }; this.ballModalOpen=true },
+        saveBall(){
+          const p = { ...this.ballForm }
+          if(this.ballEditing) axios.put(`${this.api}/api/balls/${p.id}`, p).then(()=>{ this.ballModalOpen=false; this.fetchBalls() })
+          else axios.post(`${this.api}/api/balls`, p).then(()=>{ this.ballModalOpen=false; this.fetchBalls() })
+        },
+        deleteBall(b){ if(!confirm(`Delete "${b.name}"?`)) return; axios.delete(`${this.api}/api/balls/${b.id}`).then(()=> this.fetchBalls()) },
+        openAccEdit(a){ this.accEditing=true; this.accForm={ ...a }; this.accModalOpen=true },
+        saveAccessory(){
+          const p = { ...this.accForm }
+          if(this.accEditing) axios.put(`${this.api}/api/accessories/${p.id}`, p).then(()=>{ this.accModalOpen=false; this.fetchAccessories() })
+          else axios.post(`${this.api}/api/accessories`, p).then(()=>{ this.accModalOpen=false; this.fetchAccessories() })
+        },
+        deleteAccessory(a){ if(!confirm(`Delete "${a.name}"?`)) return; axios.delete(`${this.api}/api/accessories/${a.id}`).then(()=> this.fetchAccessories()) },
+        seed(){ axios.post(`${this.api}/api/seed`).then(()=>{ this.fetchAll() }) }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+
+<!DOCTYPE html>
+<html data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>Ball Details • BowlingGems</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    :root { --accent:#ffd100; --border:#000; }
+    body { background:#fff; color:#111; }
+    main.container { max-width: 1000px; }
+    header.appbar { display:flex; align-items:center; gap:.75rem; padding:1rem 0; border-bottom:1px solid var(--border); }
+    header.appbar img.logo { height: 64px; }
+    .meta { display:grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap:.75rem; }
+    .photos { display:flex; flex-wrap:wrap; gap:.75rem; }
+    .photos img{ width:160px; height:160px; object-fit:cover; border-radius:.5rem; border:1px solid var(--border); }
+    .btn-accent { background:var(--accent); color:#111; border-color:var(--accent); }
+    .back { text-decoration:none; }
+    article.card { border:1px solid var(--border); border-radius:.5rem; padding:1rem; background:#fff; }
+  </style>
+</head>
+<body>
+  <main class="container" id="app">
+    <header class="appbar">
+      <a class="back" href="./index.html">← Back</a>
+      <img src="./assets/bg_logo.png" class="logo" alt="BowlingGems">
+      <strong>Ball Details</strong>
+    </header>
+
+    <article class="card" v-if="ball">
+      <h2 style="margin:0 0 .25rem 0">{{ ball.name }}</h2>
+      <p style="margin:.25rem 0 .75rem 0">{{ ball.brand || '-' }} • Serial: {{ ball.serial_number || '-' }}</p>
+
+      <div class="meta">
+        <label>Weight <input disabled :value="ball.weight || '-'"></label>
+        <label>Top Weight <input disabled :value="ball.top_weight || '-'"></label>
+        <label>Pin Distance <input disabled :value="ball.pin_distance || '-'"></label>
+        <label>Inventory (0/1) <input disabled :value="ball.inventory_count"></label>
+        <label>Owner <input disabled :value="ball.owner || 'BG'"></label>
+        <label>Cost <input disabled :value="ball.cost ?? '-'"></label>
+        <label>Position <input disabled :value="ball.position || '-'"></label>
+      </div>
+
+      <label>Notes <textarea disabled rows="2">{{ ball.notes || '' }}</textarea></label>
+    </article>
+
+    <article class="card">
+      <h3>Photos</h3>
+      <div class="photos">
+        <figure v-for="p in photos" :key="p.id">
+          <img :src="p.url" :alt="ball?.name || 'photo'">
+          <figcaption style="font-size:.8rem">{{ p.caption || '' }}</figcaption>
+        </figure>
+        <p v-if="!photos.length">No photos yet.</p>
+      </div>
+
+      <form @submit.prevent="upload" style="margin-top:.75rem">
+        <label>Upload photo
+          <input type="file" ref="file" accept="image/*" required>
+        </label>
+        <label>Caption (optional)
+          <input v-model="caption" placeholder="">
+        </label>
+        <button class="btn-accent" type="submit">Upload</button>
+      </form>
+    </article>
+  </main>
+
+  <script>
+    const { createApp } = Vue
+    function getId(){ const u=new URL(location.href); return Number(u.searchParams.get('id')||0) }
+
+    createApp({
+      data(){ return { api:'http://localhost:5000', id:getId(), ball:null, photos:[], caption:'' } },
+      mounted(){ this.load() },
+      methods:{
+        load(){
+          axios.get(`${this.api}/api/balls/${this.id}`).then(r=> this.ball = r.data)
+          this.loadPhotos()
+        },
+        loadPhotos(){
+          axios.get(`${this.api}/api/balls/${this.id}/photos`).then(r=> this.photos = r.data.items || [])
+        },
+        upload(){
+          const file = this.$refs.file.files[0]; if(!file) return
+          const fd = new FormData(); fd.append('file', file); if(this.caption) fd.append('caption', this.caption)
+          axios.post(`${this.api}/api/balls/${this.id}/photos`, fd, { headers:{'Content-Type':'multipart/form-data'} })
+            .then(()=>{ this.$refs.file.value=''; this.caption=''; this.loadPhotos() })
+        }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>

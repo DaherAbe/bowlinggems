@@ -1,0 +1,19 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: bowlinggems-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: yourpassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    command:
+      - --innodb-buffer-pool-size=256M
+  adminer:
+    image: adminer:latest
+    container_name: bowlinggems-adminer
+    ports:
+      - "8080:8080"
+volumes:
+  db_data: {}
